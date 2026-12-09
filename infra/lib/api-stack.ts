@@ -23,6 +23,10 @@ export interface ApiStackProps extends cdk.StackProps {
   readonly apiDomain?: { domainName: string; hostedZoneName: string };
   /** API-wide request limits. They cap the cost if someone floods the API. */
   readonly throttle?: { ratePerSecond: number; burst: number };
+  /** Short name used in resource names and the SSM path. Default "lambdalith". */
+  readonly appName?: string;
+  /** App folder with the Dockerfile, relative to the repo root. Default "apps/api". */
+  readonly appDir?: string;
 }
 
 /**
@@ -35,10 +39,14 @@ export interface ApiStackProps extends cdk.StackProps {
  *  - Lambda and HTTP API are pay-per-request, so idle costs $0.
  */
 export class ApiStack extends cdk.Stack {
+  /** The API function, so stacks that extend this one can add env vars and permissions. */
+  public readonly fn: lambda.DockerImageFunction;
+
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
 
-    const databaseUrlParamName = `/lambdalith/${props.stage}/DATABASE_URL`;
+    const appName = props.appName ?? 'lambdalith';
+    const databaseUrlParamName = `/${appName}/${props.stage}/DATABASE_URL`;
 
     // Created by hand (CloudFormation cannot create SecureString parameters):
     //   aws ssm put-parameter --type SecureString --name /lambdalith/prod/DATABASE_URL --value "..."
@@ -54,9 +62,9 @@ export class ApiStack extends cdk.Stack {
     });
 
     const fn = new lambda.DockerImageFunction(this, 'ApiFunction', {
-      description: `Lambdalith NestJS API (${props.stage})`,
+      description: `${appName} NestJS API (${props.stage})`,
       code: lambda.DockerImageCode.fromImageAsset(
-        path.join(import.meta.dirname, '../../apps/api'),
+        path.join(import.meta.dirname, '../..', props.appDir ?? 'apps/api'),
         // x86_64 so CI (x86 runners) builds natively, without slow QEMU emulation.
         // arm64 is ~20% cheaper per GB-second, which hardly matters inside the free tier.
         { platform: Platform.LINUX_AMD64 },
@@ -73,6 +81,7 @@ export class ApiStack extends cdk.Stack {
       },
     });
     databaseUrlParam.grantRead(fn);
+    this.fn = fn;
 
     // Optional custom domain: api.yourorg.com with a free ACM certificate.
     let domainName: apigw.DomainName | undefined;
@@ -101,8 +110,8 @@ export class ApiStack extends cdk.Stack {
     }
 
     const httpApi = new apigw.HttpApi(this, 'HttpApi', {
-      apiName: `lambdalith-${props.stage}`,
-      description: 'Lambdalith API: every route goes to the single NestJS Lambda',
+      apiName: `${appName}-${props.stage}`,
+      description: `${appName} API: every route goes to the single NestJS Lambda`,
       // A single catch-all route ($default). Nest does the routing.
       defaultIntegration: new HttpLambdaIntegration('ApiIntegration', fn),
       defaultDomainMapping: domainName ? { domainName } : undefined,
