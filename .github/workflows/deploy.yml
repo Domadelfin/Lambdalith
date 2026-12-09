@@ -1,0 +1,89 @@
+# Deploys the API to AWS after CI passes on main.
+#
+# Uses no stored AWS keys. GitHub's OIDC token is exchanged for a short-lived
+# role session (the role comes from the Lambdalith-Account stack). Database
+# URLs are read from SSM Parameter Store, so they never live in GitHub.
+#
+# One-time setup (see README → "First deploy"):
+#   Repo → Settings → Secrets and variables → Actions → Variables:
+#     AWS_DEPLOY_ROLE_ARN = <GithubDeployRoleArn output of Lambdalith-Account>
+#     AWS_REGION          = ap-southeast-1   (optional; this is the default)
+#
+# The frontend deploys separately: Vercel/Amplify builds apps/web on push.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # needed for the OIDC token
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy API (prod)
+    # Skip until AWS is set up, and only deploy commits whose CI passed.
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    # Note: adding `environment: production` here changes the OIDC subject to
+    # "repo:<repo>:environment:production". If you add it (e.g. to require
+    # approvals), update the trust condition in infra/lib/account-stack.ts to match.
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+      STAGE: prod
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Deploy exactly the commit that CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            apps/api/package-lock.json
+            infra/package-lock.json
+
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Migrate before deploying code, so new code never runs against an old schema.
+      # Keep migrations backwards-compatible (add first, remove later), because the
+      # old Lambda keeps serving traffic until the new one is live.
+      - name: Apply database migrations
+        working-directory: apps/api
+        run: |
+          npm ci
+          npx prisma generate
+          DIRECT_URL="$(aws ssm get-parameter --name "/lambdalith/$STAGE/DIRECT_URL" \
+            --with-decryption --query Parameter.Value --output text)"
+          echo "::add-mask::$DIRECT_URL"
+          export DIRECT_URL
+          npx prisma migrate deploy
+
+      - name: CDK deploy
+        working-directory: infra
+        run: |
+          npm ci
+          npx cdk deploy "Lambdalith-Api-$STAGE" -c stage="$STAGE" -c region="$AWS_REGION" \
+            --require-approval never --outputs-file cdk-outputs.json
+          cat cdk-outputs.json
+
+      - name: Smoke test
+        working-directory: infra
+        run: |
+          API_URL="$(node -p "require('./cdk-outputs.json')['Lambdalith-Api-$STAGE'].ApiUrl")"
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 "$API_URL/health"

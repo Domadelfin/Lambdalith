@@ -1,0 +1,18 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "watch": {
+    "include": ["bin/**", "lib/**"]
+  },
+  "context": {
+    "region": "ap-southeast-1",
+    "stage": "prod",
+    "corsOrigins": "http://localhost:3000",
+    "apiDomainName": "",
+    "hostedZoneName": "",
+    "githubRepo": "",
+    "deployBranch": "main",
+    "existingGithubOidcProviderArn": "",
+    "budgetMonthlyUsd": 5,
+    "budgetEmails": ""
+  }
+}

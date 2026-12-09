@@ -1,0 +1,21 @@
+# Local Postgres for development. Start with: docker compose up -d
+# Production uses Neon (or any managed Postgres); only DATABASE_URL changes.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: lambdalith
+      POSTGRES_PASSWORD: lambdalith
+      POSTGRES_DB: lambdalith
+    ports:
+      # Host port 5433, so it does not clash with a locally installed Postgres on 5432.
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lambdalith"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pgdata:

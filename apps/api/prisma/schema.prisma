@@ -1,0 +1,23 @@
+// Prisma schema. Docs: https://pris.ly/d/prisma-schema
+//
+// The connection URL is not set here. Prisma 7 reads it from prisma.config.ts
+// for CLI commands (migrate, studio), and the app passes it at runtime
+// through the pg driver adapter (src/prisma/prisma.service.ts).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Sample model. Replace it with your real tables.
+model Event {
+  id        String   @id @default(uuid())
+  title     String
+  startsAt  DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

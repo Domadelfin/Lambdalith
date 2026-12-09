@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+src/generated
+.env
+.env.*
+!.env.example
+test
+**/*.spec.ts
+*.md
+.git
+*.tsbuildinfo

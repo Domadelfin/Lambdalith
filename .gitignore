@@ -1,0 +1,24 @@
+# Dependencies & build output
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Generated
+apps/api/src/generated/
+infra/cdk.out/
+infra/cdk-outputs.json
+
+# Secrets - never commit real env files
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
