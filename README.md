@@ -71,22 +71,26 @@ Do this with an **org-owned** AWS account and an org email address, not a person
 - Create your own admin user through **IAM Identity Center**, then sign in from the CLI (`aws configure sso`, or `aws login`).
 
 ### 2. Database (Neon)
-Create a free project at neon.tech in region **AWS ap-southeast-1 (Singapore)**, the same region as the Lambda. Copy two connection strings: the **pooled** one (host contains `-pooler`) and the **direct** one.
+First pick the AWS region you'll deploy to (the `region` key in [infra/cdk.json](infra/cdk.json), for example `ap-southeast-1` for Singapore). Use that same region for everything below.
+
+Create a free project at neon.tech in a Neon region on **AWS that matches your AWS region**, or the nearest one Neon offers. A Neon database far from the Lambda still works, but every query pays the round trip. Copy two connection strings: the **pooled** one (host contains `-pooler`) and the **direct** one.
 
 Store them in SSM Parameter Store. This is free; Secrets Manager costs $0.40 per secret per month.
 ```bash
-aws ssm put-parameter --region ap-southeast-1 --type SecureString \
+export AWS_REGION=ap-southeast-1       # your deploy region
+aws ssm put-parameter --region "$AWS_REGION" --type SecureString \
   --name /lambdalith/prod/DATABASE_URL --value 'postgresql://...-pooler.../neondb?sslmode=require'
-aws ssm put-parameter --region ap-southeast-1 --type SecureString \
+aws ssm put-parameter --region "$AWS_REGION" --type SecureString \
   --name /lambdalith/prod/DIRECT_URL   --value 'postgresql://.../neondb?sslmode=require'
 ```
-The Lambda reads `DATABASE_URL` at cold start, and CI reads `DIRECT_URL` to run migrations. Neither value ever goes into GitHub or the CloudFormation template.
+The parameters must be in the deploy region: the Lambda can't read SSM parameters from another region. The Lambda reads `DATABASE_URL` at cold start, and CI reads `DIRECT_URL` to run migrations. Neither value ever goes into GitHub or the CloudFormation template.
 
 ### 3. Configure and bootstrap CDK
 Edit [infra/cdk.json](infra/cdk.json) → `context`:
 
 | Key | Example |
 |---|---|
+| `region` | `ap-southeast-1` (your deploy region; must match the Neon and SSM region from step 2) |
 | `githubRepo` | `your-org/lambdalith` |
 | `budgetEmails` | `techlead@yourorg.com,treasurer@yourorg.com` |
 | `corsOrigins` | `https://app.yourorg.com,http://localhost:3000` |
@@ -104,6 +108,7 @@ Copy the `GithubDeployRoleArn` output.
 ### 4. Turn on CI/CD
 In GitHub, go to repo → Settings → Secrets and variables → Actions → **Variables**:
 - `AWS_DEPLOY_ROLE_ARN` = the ARN from step 3
+- `AWS_REGION` = your deploy region, if it differs from the workflow's default in [deploy.yml](.github/workflows/deploy.yml)
 
 From then on, every push to `main` runs **CI** (lint, tests, migration check, Trivy scans, Docker build). If CI passes, **Deploy** runs: migrations → `cdk deploy` → a smoke test of `/health`. The deploy log prints the `ApiUrl`.
 
