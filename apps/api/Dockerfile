@@ -28,6 +28,15 @@ RUN npx prisma generate \
 # ---------- runtime ----------
 FROM ${NODE_IMAGE}
 
+# Install Debian security fixes the base image doesn't have yet, and remove
+# npm/corepack: the runtime only needs `node`, and npm's bundled packages
+# (e.g. tar) are a common source of CVEs.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 # Lambda Web Adapter as a Lambda extension. Pin the version so builds are reproducible.
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
 
