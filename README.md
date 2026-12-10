@@ -1,6 +1,12 @@
 # Lambdalith
 
-The org's web app as a serverless **"Lambdalith"**: the whole NestJS backend runs in **one AWS Lambda function**. It costs close to nothing when idle, and you can split it into separate services later if it grows.
+[![CI](https://github.com/Domadelfin/Lambdalith/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Domadelfin/Lambdalith/actions/workflows/ci.yml)
+
+A full-stack web app template that costs **about $1 a month** to run. The whole NestJS backend runs in **one AWS Lambda function** (a "Lambdalith") behind API Gateway, the Next.js frontend runs on Vercel, and Postgres runs on Neon. All AWS resources are defined in **AWS CDK**, and GitHub Actions deploys through **OIDC**, so no AWS keys are stored anywhere.
+
+Built for student organizations: little traffic, no budget, and a new tech lead every year. It costs close to nothing when idle, is secure by default, comes with a handover checklist, and can be split into separate services later if it grows.
+
+**Highlights:** no Lambda-specific code (the AWS Lambda Web Adapter runs Nest as a normal HTTP server, so the same Docker image runs locally) · no VPC, so no NAT Gateway bill · secrets in SSM Parameter Store · Trivy scans for dependencies, secrets, IaC and the container image · $5/month budget alert.
 
 ```
 app.yourorg.com ──► Next.js (Vercel / Amplify)                         apps/web
